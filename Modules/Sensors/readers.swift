@@ -262,6 +262,22 @@ internal class SensorsReader: Reader<Sensors_List> {
         if self.HIDState {
             cpuSensors += sensors.filter({ $0.key.hasPrefix("pACC MTR Temp") || $0.key.hasPrefix("eACC MTR Temp") }).map{ $0.value }
             gpuSensors += sensors.filter({ $0.key.hasPrefix("GPU MTR Temp") }).map{ $0.value }
+
+            // M5 (Mac17,x) and newer renamed the thermal HID sensors from the
+            // "* MTR Temp" scheme to "PMU tdie*" (package die temps). When the legacy
+            // MTR sensors are absent we fall back to the die sensors so the temperature
+            // widgets keep working. There is no public CPU/GPU split for tdie, so we
+            // expose a generic die average/hottest instead of mislabeling it.
+            if cpuSensors.isEmpty && gpuSensors.isEmpty {
+                let dieSensors = sensors.filter({ $0.key.hasPrefix("PMU tdie") && $0.type == .temperature }).map{ $0.value }
+                if !dieSensors.isEmpty {
+                    let value = dieSensors.reduce(0, +) / Double(dieSensors.count)
+                    list.append(Sensor(key: "Average Die", name: "Average Die", value: value, group: .sensor, type: .temperature, platforms: Platform.all, isComputed: true))
+                    if let max = dieSensors.max() {
+                        list.append(Sensor(key: "Hottest Die", name: "Hottest Die", value: max, group: .sensor, type: .temperature, platforms: Platform.all, isComputed: true))
+                    }
+                }
+            }
         }
         #endif
         
